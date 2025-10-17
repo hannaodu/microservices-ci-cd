@@ -1,0 +1,35 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Logging in to Amazon ECR..."
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - echo "Checking for cost optimization opportunities..."
+      - ./scripts/cost-optimization.sh check
+      
+  build:
+    commands:
+      - echo "Building Docker image with optimized layers..."
+      - docker build --cache-from $IMAGE_REPO_NAME:latest -t $IMAGE_REPO_NAME:$IMAGE_TAG -t $IMAGE_REPO_NAME:latest .
+      - docker images --filter "dangling=true" -q | xargs -r docker rmi
+      
+  post_build:
+    commands:
+      - echo "Pushing image to ECR..."
+      - docker push $IMAGE_REPO_NAME:$IMAGE_TAG
+      - docker push $IMAGE_REPO_NAME:latest
+      - echo "Updating task definition..."
+      - aws ecs update-service --cluster $CLUSTER_NAME --service $SERVICE_NAME --force-new-deployment
+      - echo "Cleaning up old images to save storage costs..."
+      - ./scripts/cleanup-old-images.sh
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: 'build'
+
+cache:
+  paths:
+    - '/root/.cache/**/*'
+    - '/var/cache/apt/**/*'

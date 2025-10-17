@@ -1,0 +1,45 @@
+Resources:
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: "Microservices-CICD-Monthly-Budget"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 1000  # Set your monthly budget
+          Unit: USD
+        CostFilters:
+          Service:
+            - "Amazon Elastic Container Service"
+            - "AWS CodeBuild"
+            - "AWS CodePipeline"
+            - "Amazon EC2"
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: "your-email@example.com"
+
+  HighBuildCostAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: "HighCodeBuildCost"
+      AlarmDescription: "Alarm when CodeBuild costs exceed threshold"
+      MetricName: EstimatedCharges
+      Namespace: AWS/Billing
+      Statistic: Maximum
+      Period: 21600  # 6 hours
+      EvaluationPeriods: 1
+      Threshold: 50  # $50 in 6 hours
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref CostOptimizationTopic
+
+  CostOptimizationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: "CostOptimizationAlerts"
